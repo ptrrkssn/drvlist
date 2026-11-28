@@ -49,17 +49,14 @@
 #include <string.h>
 #include <ctype.h>
 
-#include "utils.h"
+#include "drvlist.h"
 #include "nvme.h"
+#include "utils.h"
 
-
-extern int f_debug;
-extern char *argv0;
 
 #define NVME_ADMIN_GET_LOG_PAGE        0x02
 #define NVME_LOG_HEALTH_INFORMATION    0x02
 #define NVME_HEALTH_LOG_SIZE           512
-
 
 #define NVME_DEVICE_SELF_TEST_LOG      0x06
 

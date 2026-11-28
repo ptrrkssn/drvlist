@@ -36,12 +36,30 @@
 #ifndef DRVLIST_SCSI_H
 #define DRVLIST_SCSI_H 1
 
+#include <stdint.h>
+#include <sys/types.h>
 #include <cam/cam.h>
 
 #include "drive.h"
 
 
 #define INQUIRY_EVPD 0x0100
+
+
+
+
+struct scsi_supported_log_pages {
+    unsigned int temp : 1;
+    unsigned int ie : 1;
+    unsigned int selftest : 1;
+    unsigned int ssd_media : 1;
+    unsigned int format_status : 1;
+    unsigned int background_scan : 1;
+    unsigned int start_stop_cycle : 1;
+    unsigned int blockdev_chars : 1;
+};
+
+
 
 extern int
 drive_scsi_parse_inquiry(DRIVE *dp,
@@ -64,6 +82,7 @@ extern int
 drive_scsi_has_vpd_page(DRIVE *dp,
 			uint8_t page_id);
 
+
 extern ssize_t
 drive_scsi_log_sense(DRIVE *dp,
 		     uint8_t page,
@@ -71,12 +90,9 @@ drive_scsi_log_sense(DRIVE *dp,
 		     uint8_t *buf,
 		     size_t bufsize);
 
-#if 0
 extern int
 drive_scsi_supported_log_pages(DRIVE *dp,
-			       struct supported_log_pages *pages);
-#endif
-
+			       struct scsi_supported_log_pages *pages);
 
 extern int
 drive_scsi_temperature(DRIVE *dp);

@@ -129,10 +129,6 @@ typedef struct {
 #define DRIVE_NO_ENDURANCE_USED 0xffff
 #define DRIVE_NO_HOURS          0xffffffffffffffff
 
-extern DRIVE *dv;
-extern int dc;
-extern int ds;
-
 extern void
 drive_init(DRIVE *dp);
 

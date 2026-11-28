@@ -36,20 +36,13 @@
 #include <errno.h>
 #include <string.h>
 
+#include "drvlist.h"
 #include "drive.h"
 #include "scsi.h"
 #include "satl.h"
 #include "utils.h"
 
 #define MAXDRIVE 2048
-
-extern char *argv0;
-extern char *f_sort;
-extern int f_debug;
-
-DRIVE *dv;
-int dc = 0;
-int ds = 0;
 
 
 extern const char *

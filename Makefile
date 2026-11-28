@@ -7,21 +7,15 @@ CFLAGS=-O3 -g -Wall
 
 all: drvlist
 
+drvlist.o: drvlist.c drvlist.h scsi.h ata.h satl.h nvme.h utils.h
 
-scsi.h: drive.h
-ata.h: drive.h
-nvme.h: drive.h
-satl.h: drive.h
+drive.o: drive.c drvlist.h drive.h scsi.h satl.h utils.h
+utils.o: utils.c drvlist.h
 
-drvlist.o: drvlist.c drive.h utils.h scsi.h ata.h nvme.h
-
-drive.o: drive.c drive.h
-utils.o: utils.c utils.h
-
-scsi.o: scsi.c scsi.h
-ata.o: ata.c ata.h
-nvme.o: nvme.c nvme.h
-satl.o: satl.c satl.h
+scsi.o: scsi.c drvlist.h scsi.h ata.h utils.h
+ata.o:  ata.c  drvlist.h ata.h utils.h
+satl.o: satl.c drvlist.h satl.h ata.h
+nvme.o: nvme.c drvlist.h nvme.h utils.h
 
 
 drvlist: $(OBJS)

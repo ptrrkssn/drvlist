@@ -48,10 +48,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "utils.h"
+#include "drvlist.h"
 #include "ata.h"
+#include "utils.h"
 
-extern int f_debug;
 
 /*
  * ATA SMART commands.
@@ -60,10 +60,14 @@ extern int f_debug;
  * <sys/ata.h> in a particular FreeBSD source version.
  */
 #define ATA_CMD_SMART                 0xb0
+#define ATA_CMD_READ_LOG_EXT          0x2f
+
 
 #define ATA_SMART_READ_DATA           0xd0
 #define ATA_SMART_READ_LOG            0xd5
 #define ATA_SMART_RETURN_STATUS       0xda
+
+#define ATA_READ_LOG_EXT_LBA                    0x00000704U
 
 #define ATA_SMART_LBA_GOOD                      0x00c24f00U
 #define ATA_SMART_LBA_FAILED          	        0x002cf400U
@@ -91,6 +95,7 @@ extern int f_debug;
 #define SMART_ATTR_POWER_ON_HOURS         9
 #define SMART_ATTR_AIRFLOW_TEMPERATURE  190
 #define SMART_ATTR_TEMPERATURE_CELSIUS  194
+
 
 struct ata_smart_attribute {
     uint8_t id;

@@ -47,13 +47,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "utils.h"
-#include "scsi.h"
+#include "drvlist.h"
 #include "satl.h"
+#include "scsi.h"
 #include "ata.h"
-
-
-extern int f_debug;
 
 #if 0
 /*
@@ -192,6 +189,9 @@ drive_satl_command(DRIVE *dp,
 	cdb[2] =
 	    (1U << 3) |             /* T_DIR: device to host */
 	    (1U << 2) |             /* BYT_BLOK: blocks */
+#if 0
+	    (1U << 5) |             /* CK_COND=1 */
+#endif
 	    SAT_TLEN_SECTOR_COUNT;  /* length from sector count */
 
 	cdb[3] = code;
@@ -344,7 +344,12 @@ drive_satl_smart_data(DRIVE *dp) {
 int
 satl_health_status(DRIVE *dp) {
     int rc1 = 0, rc2 = 0, rc3 = 0;
+    struct scsi_supported_log_pages pages;
 
+    
+    memset(&pages, 0, sizeof(pages));
+    drive_scsi_supported_log_pages(dp, &pages);
+    
     if (dp->flags.have_smart) {
 	if (f_debug)
 	    fprintf(stderr, "  [temperature & power_on_hours]\n");
@@ -357,7 +362,9 @@ satl_health_status(DRIVE *dp) {
 #if 0	
 	rc2 = drive_satl_smart_status(dp);
 #else
-	rc2 = 0;
+	/* Fallback to SCSI for now */
+	if (pages.ie)
+	    rc2 = drive_scsi_ie_status(dp);
 #endif
     }
     if (dp->flags.have_selftest) {
@@ -367,7 +374,9 @@ satl_health_status(DRIVE *dp) {
 	drive_satl_smart_log_directory(dp);
 	rc3 = drive_satl_smart_log(dp);
 #else
-	rc3 = 0;
+	/* Fallback to SCSI for now */
+	if (pages.selftest)
+	    rc3 = drive_scsi_selftest_results_status(dp);
 #endif
     }
 

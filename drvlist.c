@@ -56,13 +56,13 @@
 #include <cam/mmc/mmc_all.h>
 #include <dev/nvme/nvme.h>
 
+#include "drvlist.h"
+
 #include "scsi.h"
 #include "ata.h"
-#include "nvme.h"
 #include "satl.h"
-
+#include "nvme.h"
 #include "utils.h"
-#include "drive.h"
 
 
 char *argv0 = "drvlist";
@@ -105,6 +105,11 @@ int f_ctrl = 0;
 int f_path = 0;
 int f_phys = 0;
 int f_form = 0;
+
+static DRIVE *dv;
+static int dc = 0;
+static int ds = 0;
+
 
 
 

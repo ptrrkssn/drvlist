@@ -50,18 +50,11 @@
 #include <ctype.h>
 #include <unistd.h>
 
-#include "utils.h"
+#include "drvlist.h"
 #include "scsi.h"
 #include "ata.h"
+#include "utils.h"
 
-extern int f_debug;
-extern int f_temp;
-extern int f_hours;
-extern int f_smart;
-extern int f_tests;
-extern int f_wear;
-
-extern char *argv0;
 
 #define SCSI_RETRIES 1
 #define SCSI_TIMEOUT 5000
@@ -141,17 +134,6 @@ struct log_sense_parameter {
     uint8_t control;
     uint8_t length;
     uint8_t data[];
-};
-
-struct supported_log_pages {
-    unsigned int temp : 1;
-    unsigned int ie : 1;
-    unsigned int selftest : 1;
-    unsigned int ssd_media : 1;
-    unsigned int format_status : 1;
-    unsigned int background_scan : 1;
-    unsigned int start_stop_cycle : 1;
-    unsigned int blockdev_chars : 1;
 };
 
 void
@@ -542,11 +524,13 @@ struct scsi_vpd_sat_ata_information {
 int
 drive_scsi_parse_vpd_sat_ata_information(DRIVE *dp,
 					 struct scsi_vpd_sat_ata_information *satinfo) {
-    fprintf(stderr, "\tVPD SAT ATA INFO: sat vendor    = %.8s\n",  satinfo->sat_vendor);
-    fprintf(stderr, "\tVPD SAT ATA INFO: sat product   = %.16s\n", satinfo->sat_product);
-    fprintf(stderr, "\tVPD SAT ATA INFO: sat revision  = %.4s\n",  satinfo->sat_revision);
-    fprintf(stderr, "\tVPD SAT ATA INFO: ata interface = %s\n",    satinfo->ata_device_signature[0] == 0x34 ? "SATA" : "PATA");
-    fprintf(stderr, "\tVPD SAT ATA INFO: ata protocol  = %s\n",    satinfo->ata_command_code == 0xec ? "ATA" : "ATAPI");
+    if (f_debug) {
+	fprintf(stderr, "\tVPD SAT ATA INFO: sat vendor    = %.8s\n",  satinfo->sat_vendor);
+	fprintf(stderr, "\tVPD SAT ATA INFO: sat product   = %.16s\n", satinfo->sat_product);
+	fprintf(stderr, "\tVPD SAT ATA INFO: sat revision  = %.4s\n",  satinfo->sat_revision);
+	fprintf(stderr, "\tVPD SAT ATA INFO: ata interface = %s\n",    satinfo->ata_device_signature[0] == 0x34 ? "SATA" : "PATA");
+	fprintf(stderr, "\tVPD SAT ATA INFO: ata protocol  = %s\n",    satinfo->ata_command_code == 0xec ? "ATA" : "ATAPI");
+    }
 
     return drive_ata_parse_identify(dp,
 				    (struct ata_params *) &satinfo->ata_identify_data,
@@ -785,7 +769,7 @@ drive_scsi_log_sense_foreach(DRIVE *dp,
 
 int
 drive_scsi_supported_log_pages(DRIVE *dp,
-			       struct supported_log_pages *pages) {
+			       struct scsi_supported_log_pages *pages) {
     uint8_t buf[4096];
     ssize_t len;
     off_t off;
@@ -1658,7 +1642,7 @@ drive_scsi_blockdev_characteristics(DRIVE *dp) {
 int
 drive_scsi_health_status(DRIVE *dp) {
     int rc1 = 0, rc2 = 0, rc3 = 0, rc4 = 0, rc5 = 0, rc6 = 0;
-    struct supported_log_pages pages;
+    struct scsi_supported_log_pages pages;
 
 
     drive_scsi_inquiry(dp);
