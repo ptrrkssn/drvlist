@@ -402,7 +402,7 @@ drive_scsi_parse_inquiry(DRIVE *dp,
 	int i;
 	uint8_t *bp = &inq->version1[0];
 	
-	for (i=1; i<8; i++) {
+	for (i=0; i<8; i++) {
 	    uint16_t v = get_be16(bp+i*2);
 	    
 	    
@@ -548,8 +548,9 @@ drive_scsi_parse_vpd_sat_ata_information(DRIVE *dp,
     fprintf(stderr, "\tVPD SAT ATA INFO: ata interface = %s\n",    satinfo->ata_device_signature[0] == 0x34 ? "SATA" : "PATA");
     fprintf(stderr, "\tVPD SAT ATA INFO: ata protocol  = %s\n",    satinfo->ata_command_code == 0xec ? "ATA" : "ATAPI");
 
-    drive_ata_parse_identify(dp, (struct ata_params *) &satinfo->ata_identify_data);
-    return 0;
+    return drive_ata_parse_identify(dp,
+				    (struct ata_params *) &satinfo->ata_identify_data,
+				    sizeof(satinfo->ata_identify_data));
 }
 					 
 
@@ -1624,7 +1625,7 @@ drive_scsi_parse_blockdev_characteristics(DRIVE *dp,
 	    fprintf(stderr, "\tSCSI BLOCKDEV CHAR: type = %u (%s)\n", type, type2str(type));
 
 	if (buflen > 3) {
-	    form = buffer[7] % 0x0F;
+	    form = buffer[7] & 0x0F;
 	    dp->form = strdup(form2str(form));
 	    if (f_debug)
 		fprintf(stderr, "\tSCSI BLOCKDEV CHAR: form = %u (%s)\n", form, dp->form);

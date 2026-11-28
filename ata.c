@@ -136,6 +136,92 @@ classify_ata_selftest(uint8_t status)
 }
 
 static const char *
+ata_version2str(uint16_t major,
+		uint16_t minor) {
+    char *major_s = NULL;
+    
+    if (major & (1<<13))
+	major_s = "ACS-6";
+    else if (major & (1<<12))
+	major_s = "ACS-5";
+    else if (major & (1<<11))
+	major_s = "ACS-4";
+    else if (major & (1<<10))
+	major_s = "ACS-3";
+    else if (major & (1<<9))
+	major_s = "ACS-2";
+    else if (major & (1<<8))
+	major_s = "ATA-8/ACS";
+    else if (major & (1<<7))
+	major_s = "ATA-7";
+    else if (major & (1<<6))
+	major_s = "ATA-6";
+    else if (major & (1<<5))
+	major_s = "ATA-5";
+    else if (major & (1<<4))
+	major_s = "ATA-4";
+    else if (major & (1<<3))
+	major_s = "ATA-3";
+    else if (major & (1<<2))
+	major_s = "ATA-2";
+    else if (major & (1<<1))
+	major_s = "ATA-1";
+
+    switch (minor) {
+    case 0x0013:
+	return "ATA-5.3";
+    case 0x0015:
+	return "ATA-5.1";
+    case 0x0016:
+	return "ATA-5/2000";
+    case 0x0018:
+	return "ATA-6.0";
+    case 0x0019:
+	return "ATA-6.3a";
+    case 0x001A:
+	return "ATA-7.1";
+    case 0x001B:
+	return "ATA-6.2";
+    case 0x001C:
+	return "ATA-6.1";
+    case 0x001D:
+	return "ATA-7/2005";
+    case 0x001E:
+	return "ATA-7.0";
+    case 0x0021:
+	return "ATA-7.4a";
+    case 0x0022:
+	return "ATA-6/2002";
+    case 0x0027:
+	return "ATA-8.3c";
+    case 0x0028:
+	return "ATA-8.6";
+    case 0x0029:
+	return "ATA-8.4";
+    case 0x0031:
+	return "ACS-2.2";
+    case 0x0033:
+	return "ATA-8.3e";
+    case 0x0039:
+	return "ATA-8.4c";
+    case 0x0042:
+	return "ATA-8.3f";
+    case 0x0052:
+	return "ATA-8.3b";
+    case 0x0107:
+	return "ATA-8.2d";
+    case 0x0110:
+	return "ACS-2.3";
+    default:
+	return major_s;
+#if 0
+	snprintf(buf, sizeof(buf), "#0x%04x", version);
+	return buf;
+#endif
+    }
+}
+
+static const char *
 ata_cap_gen2str(uint16_t cap) {
     if (cap & ATA_SATA_GEN3)
 	return "SATA-3";
@@ -453,7 +539,8 @@ drive_ata_smart_data(DRIVE *dp) {
 
 int
 drive_ata_parse_identify(DRIVE *dp,
-			struct ata_params *app) {
+			 struct ata_params *app,
+			 size_t length) {
     uint32_t logical_size = 512;
     uint32_t physical_size = 512;
     char buf[128], tbuf[64];;
@@ -501,8 +588,8 @@ drive_ata_parse_identify(DRIVE *dp,
 	
 	fprintf(stderr, "\tATA IDENTIFY: rpm             = %s\n",
 		dp->rpm);
-	fprintf(stderr, "\tATA IDENTIFY: form_factor     = %s\n",
-		dp->form);
+	fprintf(stderr, "\tATA IDENTIFY: form_factor     = %d (%s)\n",
+		app->form_factor, dp->form);
 	
 	fprintf(stderr, "\tATA IDENTIFY: physical_sector = %u\n", physical_size);
 	fprintf(stderr, "\tATA IDENTIFY: logical_sector  = %u\n", logical_size);
@@ -542,8 +629,12 @@ drive_ata_parse_identify(DRIVE *dp,
     dp->product = strndup((char *) app->model,    sizeof(app->model));
     dp->version = strndup((char *) app->revision, sizeof(app->revision));
 
+#if 0
     dp->proto = strdup(ata_cap_gen2str(app->satacapabilities));
-    
+#else
+    dp->proto = strdup(ata_version2str(app->version_major, app->version_minor));
+#endif
+		       
     dp->flags.have_smart = (app->enabled.extension & ATA_SUPPORT_SMARTLOG) != 0;
     dp->flags.have_selftest = (app->enabled.extension & ATA_SUPPORT_SMARTTEST) != 0;
 
@@ -556,8 +647,9 @@ drive_ata_identify(DRIVE *dp) {
     union ccb *ccb;
     struct ata_params apb;
     uint8_t *bp;
-    u_int i, error;
+    u_int i;
     uint8_t command, retry_command;
+    ssize_t res;
     
 
     if (f_debug)
@@ -570,42 +662,28 @@ drive_ata_identify(DRIVE *dp) {
     command = ATA_ATA_IDENTIFY;
     retry_command = ATA_ATAPI_IDENTIFY;
     
- retry:
-    { ssize_t res;
-	
-	res = drive_ata_command(dp, command, 0, 0, (uint8_t *) &apb, sizeof(apb));
-	if (res <= 0)
-	    error = 1;
-	else
-	    error = 0;
-    }
-    
-    if (error != 0) {
+ Again:
+    res = drive_ata_command(dp, command, 0, 0, (uint8_t *) &apb, sizeof(apb));
+    if (res <= 0) {
 	if (retry_command != 0) {
 	    command = retry_command;
 	    retry_command = 0;
-	    goto retry;
+	    goto Again;
 	}
-	return (1);
-    }
+	return -1;
+    } 
     
-    
-    error = 1;
     bp = (uint8_t *) &apb;
-    for (i = 0; i < sizeof(apb); i++) {
-	if (bp[i] != 0)
-	    error = 0;
+    for (i = 0; i < res && bp[i] == 0x00; i++)
+	;
+    if (i == res) {
+	errno = EIO;
+	return -1;
     }
-    
-    /* check for invalid (all zero) response */
-    if (error != 0) {
-	return (error);
-    }
-    
+
     cam_freeccb(ccb);
 
-    drive_ata_parse_identify(dp, &apb);
-    return 0;
+    return drive_ata_parse_identify(dp, &apb, res);
 }
 
 

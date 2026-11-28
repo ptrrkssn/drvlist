@@ -314,8 +314,9 @@ satl_identify(DRIVE *dp) {
 	return -1;
     }
 
-    drive_ata_parse_identify(dp, (struct ata_params *) &identify);
-    return 0;
+    return drive_ata_parse_identify(dp,
+				    (struct ata_params *) &identify,
+				    sizeof(identify));
 }
 
 

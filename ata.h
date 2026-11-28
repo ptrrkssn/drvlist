@@ -42,7 +42,8 @@
 
 extern int
 drive_ata_parse_identify(DRIVE *dp,
-			 struct ata_params *app);
+			 struct ata_params *app,
+			 size_t applen);
 
 extern int
 drive_ata_identify(DRIVE *dp);
