@@ -65,6 +65,14 @@
 #include "utils.h"
 
 
+#define PC_TEXT      0x0000
+#define PC_YAML      0x0001
+#define PC_JSON      0x0002
+#define PC_TYPE_MASK 0x000f
+#define PC_LOWERCASE 0x0100
+
+
+
 char *argv0 = "drvlist";
 char *version = "2.0";
 
@@ -75,7 +83,8 @@ int f_dir  = 1;
 int f_multipath = 0;
 int f_colwidth = 0;
 int f_width = 0;
-int f_yaml = 0;
+
+int f_format = PC_TEXT;
 
 int t_width  = 0;
 int t_height = 0;
@@ -600,23 +609,89 @@ do_device(char *dname) {
 }
 
 
-int
+static int
+p_str(FILE *fp,
+      const char *str,
+      char sep,
+      unsigned int flags) {
+    int n = 0;
+    char c;
+    char *cp;
+    uint8_t type = (flags&PC_TYPE_MASK);
+
+    
+    switch (type) {
+    case PC_YAML:
+	if (!sep && (!isalnum(*str) ||
+		     ((cp = strchr(str, '#')) != NULL && cp > str && isspace(cp[-1])) ||
+		     ((cp = strchr(str, ':')) != NULL && isspace(cp[1]))))
+	    sep = '\'';
+	break;
+    case PC_JSON:
+	sep = '"';
+	break;
+    }
+    
+    if (sep) {
+	putc(sep, fp);
+	n++;
+    }
+    
+    for (; *str; ++str) {
+	if ((flags & PC_LOWERCASE) != 0)
+	    c = tolower(*str);
+	else
+	    c = *str;
+	if (c == sep) {
+	    if (flags & PC_YAML)
+		putc(sep, fp);
+	    else
+		putc('\\', fp);
+	    ++n;
+	}
+	putc(c, fp);
+	++n;
+    }
+    if (sep) {
+	putc(sep, fp);
+	n++;
+    }
+    
+    return n;
+}
+
+
+
+
+static int
 p_column(FILE *fp,
 	 const char *key,
 	 const char *value,
 	 int width,
-	 const char *separator) {
+	 const char *separator,
+	 unsigned int flags) {
+    char sq = (f_format == PC_JSON ? '"' : '\'');
+
+    
     if (!value)
 	value = "-";
 
-    if (f_yaml) {
-	return fprintf(fp, " %s: \"%s\"\n", key, value);
-    } else {
-	if (width < 0)
-	    return fprintf(fp, "%s%-*s", separator ? separator : "", -width, value);
-	else
-	    return fprintf(fp, "%s%*s", separator ? separator : "", width, value);
+    if (f_format != PC_TEXT) {
+	char *cp = strchr(key, sq);
+
+	putc(' ', fp);
+	p_str(fp, key, (cp ? sq : 0), flags);
+	putc(':', fp);
+	putc(' ', fp);
+	cp = strchr(value, sq);
+	p_str(fp, value, sq, 0);
+	return 0;
     }
+    
+    if (width < 0)
+	return fprintf(fp, "%s%-*s", separator ? separator : "", -width, value);
+
+    return fprintf(fp, "%s%*s", separator ? separator : "", width, value);
 }
 
 
@@ -829,7 +904,6 @@ main(int argc,
     
     
     argv0 = argv[0];
-    terminal_size(&t_width, &t_height);
 
     dv = calloc((ds = 1024), sizeof(DRIVE));
     if (!dv) {
@@ -936,7 +1010,11 @@ main(int argc,
 		break;
 
 	    case 'y':
-		f_yaml++;
+		f_format = PC_YAML;
+		break;
+
+	    case 'j':
+		f_format = PC_JSON;
 		break;
 
 	    case 'm':
@@ -1052,6 +1130,8 @@ main(int argc,
     numlen = (int) (log10(dc)+1);
     c_width = numlen;
 
+    /* Get terminal windows size */
+    terminal_size(&t_width, &t_height);
     int x_width = (f_width > 0 && f_width < t_width) ? f_width : t_width;
 
     /* Automatically select columns to show based on terminal width */
@@ -1067,24 +1147,43 @@ main(int argc,
     
     qsort(&dv[0], dc, sizeof(dv[0]), drive_sort);
 
-    if (f_yaml)
+    /*
+     * Print header
+     */
+    switch (f_format) {
+    case PC_YAML:
 	printf("---\n");
-    else if (isatty(1)) {
-	p_column(stdout, NULL, "#", numlen, "\033[1;4m");
-	for (j = 0; j < NCOLUMNS; j++) {
-	    struct drive_column *dfp = &columns[j];
-	    
-	    if (!*columns[j].flag)
-		continue;
-	    p_column(stdout, NULL, dfp->name, dfp->width, f_sep);
+	break;
+    case PC_JSON:
+	printf("[\n");
+	break;
+    case PC_TEXT:
+	if (isatty(1)) {
+	    p_column(stdout, NULL, "#", numlen, "\033[1;4m", 0);
+	    for (j = 0; j < NCOLUMNS; j++) {
+		struct drive_column *dfp = &columns[j];
+		
+		if (!*columns[j].flag)
+		    continue;
+		p_column(stdout, NULL, dfp->name, dfp->width, f_sep, 0);
+	    }
+	    puts("\033[0m");
 	}
-	puts("\033[0m");
+	break;
     }
 
+    /*
+     * Print rows of drive information
+     */
     for (i = 0; i < dc; i++) {
-	if (!f_yaml)
-	    printf("%*u", numlen, i+1);
+	bool first = true;
 	
+	if (f_format == PC_TEXT)
+	    printf("%*u", numlen, i+1);
+	else {
+	    if (f_format == PC_JSON)
+		printf("  {\n");
+	}
 	for (j = 0; j < NCOLUMNS; j++) {
 	    struct drive_column *dfp = &columns[j];
 	    char *cp;
@@ -1092,13 +1191,33 @@ main(int argc,
 	    if (!*columns[j].flag)
 		continue;
 	    
-	    cp = * (char **) ((uint8_t *) &dv[i] + dfp->offset);
-	    if (f_yaml)
-		putc((j ? ' ' : '-'), stdout);
-	    p_column(stdout, dfp->name, cp, dfp->width, f_sep);
-	}
-	putchar('\n');
-    }
+	    if (!first && f_format != PC_TEXT) {
+		if (f_format == PC_JSON)
+		    putchar(',');
+		putchar('\n');
+	    }
 
+	    cp = * (char **) ((uint8_t *) &dv[i] + dfp->offset);
+	    switch (f_format) {
+	    case PC_YAML:
+		putc((j ? ' ' : '-'), stdout);
+		break;
+	    case PC_JSON:
+		printf("    ");
+		break;
+	    }
+
+	    p_column(stdout, dfp->name, cp, dfp->width, f_sep, f_format != PC_TEXT ? PC_LOWERCASE : 0);
+	    first = false;
+	}
+
+	putchar('\n');
+	
+	if (f_format == PC_JSON)
+	    printf("  }%s\n", i+1<dc ? "," : "");
+    }
+    
+    if (f_format == PC_JSON)
+	printf("]\n");
     return rc;
 }
